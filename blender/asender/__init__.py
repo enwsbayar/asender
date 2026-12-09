@@ -24,6 +24,10 @@ touched = set()  # image names painted from Aseprite, saved with the .blend
 last_uv = None
 was_connected = False
 ticks = 0
+# Blender's undo restores UVs but never image pixels or size. Remember which texture size each UV layout
+# was made for, so after an undo the canvas can follow the UVs. Lives as long as the undo history: this session.
+layouts = {}     # (mesh name, hash of its UVs) -> (width, height)
+no_room = set()  # mesh names whose last Unwrap New Faces ran out of texture space
 
 
 def message(kind, name, w, h, body):
@@ -48,8 +52,6 @@ def image_bytes(img):
 
 
 def set_pixels(img, w, h, raw):
-    if tuple(img.size) != (w, h):
-        img.scale(w, h)
     px = np.frombuffer(raw, np.uint8).reshape(h, w, 4)[::-1].astype(np.float32) / 255
     img.pixels.foreach_set(px.ravel())
     img.update()
@@ -77,6 +79,10 @@ def on_message(data):
         return
     img = bpy.data.images.get(name)
     if kind == b"IMAGE" and img and 0 < w * h and len(body) == w * h * 4:
+        if (w, h) != tuple(img.size):
+            # Blender owns the canvas size (the UVs depend on it); put Aseprite back instead of scaling pixels
+            server.broadcast(message("CANVAS", name, img.size[0], img.size[1], b""))
+            return
         set_pixels(img, w, h, body)
 
 
@@ -169,25 +175,47 @@ def unwrap_new(obj, w, h):
     return len(new), fits
 
 
-def double_texture(img):
-    """Grow the canvas to 2x, old pixels in the top-left quarter, and move the UVs of every mesh using it."""
-    w, h = img.size
-    px = np.empty(w * h * 4, np.float32)
+def resize_canvas(img, w, h):
+    """Change the canvas size without scaling: pixels stay anchored top-left, new area is transparent."""
+    ow, oh = img.size
+    px = np.empty(ow * oh * 4, np.float32)
     img.pixels.foreach_get(px)
-    big = np.zeros((2 * h, 2 * w, 4), np.float32)
-    big[h:, :w] = px.reshape(h, w, 4)  # Blender rows go bottom-up, so rows h..2h are the top half
-    img.scale(2 * w, 2 * h)
-    img.pixels.foreach_set(big.ravel())
+    out = np.zeros((h, w, 4), np.float32)
+    cw, ch = min(w, ow), min(h, oh)
+    out[h - ch:, :cw] = px.reshape(oh, ow, 4)[oh - ch:, :cw]  # Blender rows go bottom-up: the last rows are the top
+    img.scale(w, h)
+    img.pixels.foreach_set(out.ravel())
     img.update()
     touched.add(img.name)
-    meshes = {o.data for o in bpy.data.objects if o.type == "MESH" and any(
+    redraw(force=True)
+
+
+def uv_key(obj):
+    data = np.array([c for _, pts in uv_faces(obj) for p in pts for c in p], np.float32)
+    return obj.data.name, hash(data.tobytes())
+
+
+def remember_layout(obj, img):
+    layouts[uv_key(obj)] = tuple(img.size)
+
+
+def objects_using(img):
+    return [o for o in bpy.data.objects if o.type == "MESH" and any(
         s.material and s.material.node_tree and any(n.type == "TEX_IMAGE" and n.image == img
                                                     for n in s.material.node_tree.nodes)
-        for s in o.material_slots)}
-    for me in meshes:
+        for s in o.material_slots)]
+
+
+def double_texture(img):
+    """Grow the canvas to 2x, old pixels in the top-left quarter, and move the UVs of every mesh using it.
+    Objects must be in Object Mode."""
+    w, h = img.size
+    users = [o for o in objects_using(img) if o.data.uv_layers.active]
+    for o in users:
+        layouts[uv_key(o)] = (w, h)  # so an undo back to these UVs shrinks the canvas again
+    resize_canvas(img, 2 * w, 2 * h)
+    for me in {o.data for o in users}:
         layer = me.uv_layers.active
-        if layer is None:
-            continue
         co = np.empty(len(layer.uv) * 2, np.float32)
         layer.uv.foreach_get("vector", co)
         co = co.reshape(-1, 2)
@@ -195,6 +223,25 @@ def double_texture(img):
         co[:, 1] = 0.5 + co[:, 1] * 0.5
         layer.uv.foreach_set("vector", co.ravel())
         me.update()
+    for o in users:
+        layouts[uv_key(o)] = (2 * w, 2 * h)  # and a redo grows it back
+
+
+@bpy.app.handlers.persistent
+def on_undo(*_):
+    """After Ctrl+Z / Ctrl+Shift+Z: give the texture the size its (restored) UVs were made for."""
+    obj = bpy.context.view_layer.objects.active if bpy.context.view_layer else None
+    if obj is None or obj.type != "MESH" or not obj.data.uv_layers:
+        return
+    img = find_image(obj)
+    if img is None:
+        return
+    size = layouts.get(uv_key(obj))
+    if size and size != tuple(img.size):
+        resize_canvas(img, *size)
+        if server and server.connected() and img.name in opened:
+            server.broadcast(message("CANVAS", img.name, size[0], size[1], b""))
+    resend_uv(obj, img)
 
 
 def send_uv(obj, img, force=False):
@@ -233,8 +280,11 @@ def tick():
 
 
 def new_texture(obj, size):
-    img = bpy.data.images.new(f"{obj.name}_texture", size, size, alpha=True)
-    img.generated_color = (1, 1, 1, 1)
+    name = f"{obj.name}_texture"
+    img = bpy.data.images.get(name)
+    if img is None or img.users:  # an undo can strip the material but keep the image: reuse it, painting and all
+        img = bpy.data.images.new(name, size, size, alpha=True)
+        img.generated_color = (1, 1, 1, 1)
     mat = obj.active_material
     if mat is None:
         mat = bpy.data.materials.new(f"{obj.name}_material")
@@ -281,6 +331,7 @@ class ASENDER_OT_paint(bpy.types.Operator):
             if area.type == "VIEW_3D" and area.spaces.active.shading.type == "SOLID":
                 area.spaces.active.shading.color_type = "TEXTURE"
         opened.add(img.name)
+        remember_layout(obj, img)
         if server is None or not server.connected():
             self.report({"WARNING"}, "Aseprite is not connected. Open Aseprite, then press again")
             return {"FINISHED"}
@@ -329,8 +380,12 @@ class ASENDER_OT_unwrap_new(bpy.types.Operator):
             self.report({"INFO"}, "Every face already has UV space")
             return {"CANCELLED"}
         if not fits:
+            no_room.add(obj.data.name)
             self.report({"WARNING"}, "Not enough free space on the texture. Click Double Texture Size, then try again")
             return {"CANCELLED"}
+        no_room.discard(obj.data.name)
+        if img:
+            remember_layout(obj, img)
         resend_uv(obj, img)
         self.report({"INFO"}, f"Unwrapped {count} faces")
         return {"FINISHED"}
@@ -340,8 +395,8 @@ class ASENDER_OT_double(bpy.types.Operator):
     bl_idname = "asender.double_texture"
     bl_label = "Double Texture Size"
     bl_description = ("Double the texture canvas to make room for new faces. Painted pixels stay in place and the "
-                      "UVs are moved to match. This cannot be undone with Ctrl+Z")
-    bl_options = {"REGISTER"}  # image pixels are outside Blender's undo, so an undo would desync UVs and pixels
+                      "UVs are moved to match")
+    bl_options = {"REGISTER", "UNDO"}  # undo restores the UVs; on_undo then restores the matching canvas size
 
     @classmethod
     def poll(cls, context):
@@ -379,7 +434,12 @@ class ASENDER_PT_panel(bpy.types.Panel):
             col.label(text="Aseprite connected", icon="CHECKMARK")
         else:
             col.label(text="Waiting for Aseprite...", icon="TIME")
-        col.prop(context.scene, "asender_size")
+        obj = context.active_object
+        img = find_image(obj) if obj and obj.type == "MESH" else None
+        if img:
+            col.label(text=f"Texture: {img.size[0]} x {img.size[1]}", icon="IMAGE_DATA")
+        else:
+            col.prop(context.scene, "asender_size")
         col.operator(ASENDER_OT_paint.bl_idname, icon="BRUSH_DATA")
         col.prop(context.scene, "asender_follow")
         if context.mode == "EDIT_MESH":
@@ -387,12 +447,14 @@ class ASENDER_PT_panel(bpy.types.Panel):
         if not mesh_with_uv(context):
             return
         # shortcut: counts collapsed faces on every redraw; cache per depsgraph update if heavy meshes lag
-        broken = faces_without_uv(context.active_object)
+        broken = faces_without_uv(obj)
         if broken:
             box = col.box()
             box.label(text=f"{len(broken)} faces have no UV space", icon="ERROR")
             box.operator(ASENDER_OT_unwrap_new.bl_idname, icon="UV")
-        col.operator(ASENDER_OT_double.bl_idname, icon="FULLSCREEN_ENTER")
+            if obj.data.name in no_room and img:
+                box.label(text="No free space left on the texture")
+                box.operator(ASENDER_OT_double.bl_idname, icon="FULLSCREEN_ENTER")
 
 
 @bpy.app.handlers.persistent
@@ -416,7 +478,7 @@ def register():
     for c in classes:
         bpy.utils.register_class(c)
     bpy.types.Scene.asender_size = bpy.props.EnumProperty(
-        name="New texture",
+        name="New texture size",
         description="Size of the texture created when the object has none",
         items=[(s, f"{s} x {s}", "") for s in ("16", "32", "64", "128", "256")],
         default="32",
@@ -427,6 +489,8 @@ def register():
         default=True,
     )
     bpy.app.handlers.save_pre.append(on_save)
+    bpy.app.handlers.undo_post.append(on_undo)
+    bpy.app.handlers.redo_post.append(on_undo)
     try:
         server = ws.Server(PORT, on_message)
         server_error = ""
@@ -445,6 +509,9 @@ def unregister():
         server = None
     if on_save in bpy.app.handlers.save_pre:
         bpy.app.handlers.save_pre.remove(on_save)
+    for handlers in (bpy.app.handlers.undo_post, bpy.app.handlers.redo_post):
+        if on_undo in handlers:
+            handlers.remove(on_undo)
     del bpy.types.Scene.asender_follow
     del bpy.types.Scene.asender_size
     for c in reversed(classes):

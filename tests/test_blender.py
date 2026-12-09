@@ -31,12 +31,19 @@ def wait(cond):
 
 
 def read_messages(sock, count):
+    """Keep the server polling while waiting, so replies to what the client just sent get out."""
     buf, out = bytearray(), []
-    sock.settimeout(3)
-    while len(out) < count:
-        buf += sock.recv(1 << 16)
+    sock.settimeout(0.01)
+    for _ in range(300):
+        srv.poll()
+        try:
+            buf += sock.recv(1 << 16)
+        except socket.timeout:
+            pass
         out += [p for _, _, p in ws.decode_frames(buf)]
-    return out
+        if len(out) >= count:
+            return out
+    raise AssertionError(f"timeout, got {len(out)} of {count}")
 
 
 client = socket.create_connection(("127.0.0.1", asender.PORT))
@@ -130,6 +137,50 @@ for a, b in zip((tuple(v.vector) for v in layer.uv), uv_before):
 canvas, uv = read_messages(client, 2)
 assert canvas == f"CANVAS\n{img.name}\n64\n64\n".encode(), canvas
 assert uv.startswith(b"UV\n") and b"\n64\n64\n" in uv[:40]
+uv_after = [tuple(v.vector) for v in layer.uv]
+
+# The UV key is the same in Object and Edit Mode, so the undo handler finds layouts in either
+key = asender.uv_key(cube)
+bpy.ops.object.mode_set(mode="EDIT")
+assert asender.uv_key(cube) == key
+bpy.ops.object.mode_set(mode="OBJECT")
+
+# Undo (simulated: background Blender has no undo stack) puts the old UVs back; the canvas follows
+layer = cube.data.uv_layers.active  # mode switches reallocate mesh data
+layer.uv.foreach_set("vector", [c for p in uv_before for c in p])
+cube.data.update()
+asender.on_undo()
+assert tuple(img.size) == (32, 32)
+assert img.pixels[(31 * 32) * 4] > 0.99  # top-left pixel still red
+canvas, uv = read_messages(client, 2)
+assert canvas == f"CANVAS\n{img.name}\n32\n32\n".encode(), canvas
+# Redo grows it again
+layer.uv.foreach_set("vector", [c for p in uv_after for c in p])
+cube.data.update()
+asender.on_undo()
+assert tuple(img.size) == (64, 64)
+read_messages(client, 2)
+# UVs nobody recorded (a manual UV edit) leave the canvas alone
+layer.uv.foreach_set("vector", [c * 0.9 for p in uv_after for c in p])
+cube.data.update()
+asender.on_undo()
+assert tuple(img.size) == (64, 64)
+read_messages(client, 1)  # just the refreshed guide
+
+# Aseprite sending another size does not scale the texture: Blender sends its size back
+client.sendall(ws.encode_frame(f"IMAGE\n{img.name}\n32\n32\n".encode() + red, mask=b"abcd"))
+(canvas,) = read_messages(client, 1)
+assert canvas == f"CANVAS\n{img.name}\n64\n64\n".encode(), canvas
+assert tuple(img.size) == (64, 64)
+
+# A texture whose material an undo removed is reused instead of becoming name.001
+mat = cube.active_material
+cube.data.materials.clear()
+bpy.data.materials.remove(mat)
+assert img.users == 0
+assert bpy.ops.asender.paint() == {"FINISHED"}
+assert asender.find_image(cube) == img and tuple(img.size) == (64, 64)
+read_messages(client, 2)
 
 # Saving packs the painted texture into the .blend
 path = os.path.join(tempfile.mkdtemp(), "t.blend")
