@@ -51,8 +51,8 @@ bad = handshake(port, b"Origin: http://evil.example\r\n")
 pump(srv, lambda: not srv.clients)
 bad.close()
 
-# Real client: handshake, fragmented message, server -> client message
-c = handshake(port)
+# Real client (Aseprite's ixwebsocket sends a ws:// Origin): handshake, messages both ways
+c = handshake(port, b"Origin: ws://127.0.0.1:%d\r\n" % port)
 pump(srv, srv.connected)
 assert b"101" in c.recv(1024)
 big = os.urandom(100000)

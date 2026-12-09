@@ -1,7 +1,7 @@
 """Minimal WebSocket server (RFC 6455), standard library only.
 
 Runs on the Blender main thread: call poll() from a timer, it never blocks.
-Listens on 127.0.0.1 only and rejects browser connections (they send Origin).
+Listens on 127.0.0.1 only and rejects browser connections (web page Origin).
 """
 import base64
 import hashlib
@@ -151,7 +151,9 @@ class Server:
         del c.buf[:end + 4]
         headers = {k.strip().lower(): v.strip() for k, _, v in (l.partition(":") for l in lines)}
         key = headers.get("sec-websocket-key")
-        if not key or "origin" in headers:  # Origin means a web page, not Aseprite
+        origin = headers.get("origin", "ws://")
+        # browsers always send an http(s)/file/null Origin; Aseprite's client sends ws://host:port
+        if not key or not origin.startswith("ws://"):
             self._drop(s)
             return False
         s.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
