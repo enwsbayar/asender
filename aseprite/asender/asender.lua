@@ -5,8 +5,10 @@ local PORT = 34620
 local GUIDE = "Blender UV"
 
 local ws
-local linked = {}  -- Blender image name -> sprite
-local busy = false -- true while this script edits a sprite, so the edit is not echoed back
+local timer
+local connected = false
+local linked = {} -- Blender image name -> sprite
+local sent = {}   -- Blender image name -> last pixels sent, so unchanged textures are not resent
 
 -- Split the first `count` lines off `data`; returns the lines and the remaining body.
 local function header(data, count)
@@ -49,10 +51,21 @@ local function flatten(sprite)
   return img
 end
 
-local function send(name, sprite)
-  if not ws or not alive(sprite) then return end
-  local img = flatten(sprite)
-  ws:sendBinary(table.concat({ "IMAGE", name, sprite.width, sprite.height, "" }, "\n") .. img.bytes)
+-- Polled instead of the sprite "change" event: that event only fires when a stroke ends,
+-- polling also catches the canvas while the mouse is still down.
+local function sync()
+  if not connected then return end
+  for name, sprite in pairs(linked) do
+    if not alive(sprite) then
+      linked[name], sent[name] = nil, nil
+    else
+      local bytes = flatten(sprite).bytes
+      if bytes ~= sent[name] then
+        sent[name] = bytes
+        ws:sendBinary(table.concat({ "IMAGE", name, sprite.width, sprite.height, "" }, "\n") .. bytes)
+      end
+    end
+  end
 end
 
 local function open(name, w, h, pixels)
@@ -61,7 +74,6 @@ local function open(name, w, h, pixels)
     app.sprite = sprite -- already open: keep the user's layers, just show it
     return
   end
-  busy = true
   sprite = Sprite(w, h, ColorMode.RGB)
   local img = Image(w, h)
   img.bytes = pixels
@@ -70,11 +82,7 @@ local function open(name, w, h, pixels)
   local guide = sprite:newLayer()
   guide.name = GUIDE
   app.layer = sprite.layers[1]
-  busy = false
-  linked[name] = sprite
-  sprite.events:on("change", function()
-    if not busy then send(name, sprite) end
-  end)
+  linked[name], sent[name] = sprite, pixels
 end
 
 local function line(img, x0, y0, x1, y1, color)
@@ -98,22 +106,7 @@ local function guide(name, w, h, body)
   local sx, sy = W / w, H / h -- the sprite may have been resized
   local img = Image(W, H)
   local sel = Selection()
-  local dim = app.pixelColor.rgba(0, 0, 0, 90)
-  local hot = app.pixelColor.rgba(255, 200, 0, 255)
-  local hotFaces = {}
-
-  -- UV corners sit on pixel borders; pull right/bottom corners one pixel in so the outline stays inside the face
-  local function px(v, hi, max)
-    local p = v >= hi - 0.01 and math.ceil(v - 0.01) - 1 or math.floor(v + 0.01)
-    return math.max(0, math.min(max - 1, p))
-  end
-  local function outline(face, color)
-    local pts = face.pts
-    for i = 1, #pts do
-      local a, b = pts[i], pts[i % #pts + 1]
-      line(img, px(a[1], face.x1, W), px(a[2], face.y1, H), px(b[1], face.x1, W), px(b[2], face.y1, H), color)
-    end
-  end
+  local faces = {}
 
   for row in body:gmatch("[^\n]+") do
     local nums = {}
@@ -125,10 +118,8 @@ local function guide(name, w, h, body)
       x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x), math.max(y1, y)
     end
     if #pts > 1 then
-      local face = { pts = pts, x1 = x1, y1 = y1 }
-      outline(face, dim)
+      faces[#faces + 1] = { pts = pts, x1 = x1, y1 = y1 }
       if nums[1] == 1 then
-        hotFaces[#hotFaces + 1] = face
         -- shortcut: selects the face's bounding box; exact for rectangles, loose for slanted faces
         local l, t = math.floor(x0 + 0.01), math.floor(y0 + 0.01)
         local r, b = math.ceil(x1 - 0.01), math.ceil(y1 - 0.01)
@@ -136,9 +127,33 @@ local function guide(name, w, h, body)
       end
     end
   end
-  for _, face in ipairs(hotFaces) do outline(face, hot) end
 
-  busy = true
+  if sel.isEmpty then
+    -- no face chosen: faint outlines of every face, just to show the layout
+    local faint = app.pixelColor.rgba(0, 0, 0, 45)
+    -- UV corners sit on pixel borders; pull right/bottom corners one pixel in so the outline stays inside the face
+    local function px(v, hi, max)
+      local p = v >= hi - 0.01 and math.ceil(v - 0.01) - 1 or math.floor(v + 0.01)
+      return math.max(0, math.min(max - 1, p))
+    end
+    for _, face in ipairs(faces) do
+      local pts = face.pts
+      for i = 1, #pts do
+        local a, b = pts[i], pts[i % #pts + 1]
+        line(img, px(a[1], face.x1, W), px(a[2], face.y1, H), px(b[1], face.x1, W), px(b[2], face.y1, H), faint)
+      end
+    end
+  else
+    -- faces chosen: darken everything else, leave the chosen faces untouched so their pixels stay visible
+    img:clear(app.pixelColor.rgba(0, 0, 0, 120))
+    local r = sel.bounds
+    for y = r.y, r.y + r.height - 1 do
+      for x = r.x, r.x + r.width - 1 do
+        if sel:contains(x, y) then img:drawPixel(x, y, 0) end
+      end
+    end
+  end
+
   app.transaction("Blender UV", function()
     local layer
     for _, l in ipairs(sprite.layers) do
@@ -151,11 +166,15 @@ local function guide(name, w, h, body)
     sprite:newCel(layer, 1, img, Point(0, 0))
     sprite.selection = sel
   end)
-  busy = false
   app.refresh()
 end
 
 local function onreceive(kind, data)
+  if kind == WebSocketMessageType.OPEN then
+    connected = true
+    sent = {} -- Blender may have restarted: send every linked texture again
+  end
+  if kind == WebSocketMessageType.CLOSE then connected = false end
   if kind ~= WebSocketMessageType.BINARY then return end
   local f, body = header(data, 4)
   if not f then return end
@@ -177,8 +196,11 @@ function init(plugin)
     maxreconnectwait = 5,
   }
   ws:connect()
+  timer = Timer { interval = 0.1, ontick = sync }
+  timer:start()
 end
 
 function exit(plugin)
+  if timer then timer:stop() end
   if ws then ws:close() end
 end

@@ -7,7 +7,7 @@ Paint your Blender models' textures in Aseprite, live, one face at a time.
 ## What it does
 
 - **Paint in Aseprite:** one button opens the object's texture in Aseprite. If the object has no texture, Asender creates one at 16 to 256 px and sets it up for pixel art (Closest filtering, texture shown in Solid view).
-- **Live sync:** every stroke in Aseprite shows up on the model in Blender right away.
+- **Live sync:** what you paint in Aseprite shows up on the model in Blender while you paint.
 - **Face focus:** select faces in Blender's Edit Mode. Aseprite outlines them in yellow and selects them, so you can only paint inside those faces. No more guessing which UV island is which side of the cube.
 - **UV guide layer:** every face outline sits on its own `Blender UV` layer in Aseprite. It is never sent back to Blender.
 - **Safe saving:** painted textures are packed into the `.blend` file (or written back to their image file) when you save in Blender.
@@ -27,7 +27,7 @@ Paint your Blender models' textures in Aseprite, live, one face at a time.
 
 1. Open Blender and Aseprite. In Blender, press N in the 3D view and open the **Asender** tab. It should say *Aseprite connected*.
 2. Select a mesh that has a UV map and press **Paint in Aseprite**.
-3. Paint in Aseprite. The model updates after each stroke.
+3. Paint in Aseprite. The model updates as you paint.
 4. Tab into Edit Mode and select faces: they get highlighted and selected in Aseprite.
 
 ## Limits in 0.1
@@ -45,7 +45,7 @@ Blender'daki modellerinin texture'larını Aseprite'ta, canlı ve yüz yüz boya
 ## Ne yapar
 
 - **Aseprite'ta Boya:** Tek tuşla objenin texture'ını Aseprite'ta açar. Texture yoksa 16 ile 256 px arasında yeni bir tane oluşturur ve pixel art için ayarlar (Closest filtre, Solid görünümde texture).
-- **Canlı senkron:** Aseprite'taki her fırça darbesi Blender'daki modelde hemen görünür.
+- **Canlı senkron:** Aseprite'ta boyadığın şey, sen boyarken Blender'daki modelde görünür.
 - **Yüz odaklama:** Blender'da Edit Mode'da yüz seçersin. Aseprite o yüzleri sarıyla çizer ve seçer, böylece sadece o yüzün içine boyarsın. Küpte "hangi ada hangi yüz" derdi biter.
 - **UV rehber katmanı:** Tüm yüz çizgileri Aseprite'ta ayrı bir `Blender UV` katmanında durur. Bu katman Blender'a gönderilmez.
 - **Güvenli kayıt:** Blender'da kaydettiğinde boyanan texture'lar `.blend` dosyasına gömülür (ya da kendi resim dosyasına yazılır).
@@ -65,7 +65,7 @@ Blender'daki modellerinin texture'larını Aseprite'ta, canlı ve yüz yüz boya
 
 1. Blender'ı ve Aseprite'ı aç. Blender'da 3D görünümde N tuşuna bas ve **Asender** sekmesini aç. *Aseprite connected* yazmalı.
 2. UV haritası olan bir mesh seç ve **Paint in Aseprite** tuşuna bas.
-3. Aseprite'ta boya. Her fırça darbesinden sonra model güncellenir.
+3. Aseprite'ta boya. Sen boyarken model güncellenir.
 4. Tab ile Edit Mode'a geç ve yüz seç. Seçtiğin yüzler Aseprite'ta işaretlenip seçilir.
 
 ## 0.1 sürümünün sınırları

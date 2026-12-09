@@ -50,15 +50,20 @@ def set_pixels(img, w, h, raw):
     px = np.frombuffer(raw, np.uint8).reshape(h, w, 4)[::-1].astype(np.float32) / 255
     img.pixels.foreach_set(px.ravel())
     img.update()
+    img.update_tag()
     touched.add(img.name)
-    redraw()
+    redraw(force=True)
 
 
-def redraw():
+def redraw(force=False):
     for win in bpy.context.window_manager.windows:
         for area in win.screen.areas:
             if area.type in {"VIEW_3D", "IMAGE_EDITOR"}:
                 area.tag_redraw()
+        if force and not bpy.app.background:
+            # an unfocused Blender window may not repaint until it gets an event; draw and swap now
+            with bpy.context.temp_override(window=win):
+                bpy.ops.wm.redraw_timer(type="DRAW_WIN_SWAP", iterations=1)
 
 
 def on_message(data):

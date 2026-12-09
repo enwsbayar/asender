@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import asender  # noqa: E402
 from asender import ws  # noqa: E402
 
+asender.PORT = 34699  # stay clear of a real Blender running the add-on
 asender.register()
 srv = asender.server
 assert srv, asender.server_error

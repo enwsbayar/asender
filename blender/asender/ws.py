@@ -107,7 +107,13 @@ class Server:
                     self._drop(s)
 
     def close(self):
-        for s in list(self.clients):
+        for s, c in list(self.clients.items()):
+            if c.open:
+                try:
+                    # a bare TCP close leaves Aseprite's client hanging; a close frame makes it reconnect
+                    s.sendall(encode_frame(struct.pack("!H", 1001), 8))
+                except OSError:
+                    pass
             self._drop(s)
         self.sock.close()
 

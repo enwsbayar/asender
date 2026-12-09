@@ -76,5 +76,13 @@ assert data == ws.encode_frame(b"pong-data")
 
 c.close()
 pump(srv, lambda: not srv.clients)
+
+# Shutting down sends a close frame (1001 going away) to open clients
+c = handshake(port)
+pump(srv, srv.connected)
+c.recv(1024)
 srv.close()
+buf = bytearray(c.recv(1024))
+assert ws.decode_frames(buf) == [(True, 8, b"\x03\xe9")]
+c.close()
 print("ok")
