@@ -4,8 +4,11 @@ Messages between Blender and Aseprite are binary WebSocket frames:
 four text lines (kind, image name, width, height) followed by a body.
   OPEN  Blender -> Aseprite  body = RGBA8 pixels, top row first
   UV    Blender -> Aseprite  body = one face per line: "<selected 0/1> x y x y ..." in pixels
+  CANVAS Blender -> Aseprite body = empty; grow the sprite canvas to width x height, content stays top-left
   IMAGE Aseprite -> Blender  body = RGBA8 pixels, top row first
 """
+import math
+
 import bmesh
 import bpy
 import numpy as np
@@ -91,6 +94,107 @@ def uv_faces(obj):
         return []
     # outside Edit Mode the stored selection is stale, so nothing is highlighted
     return [(False, [layer.uv[i].vector[:] for i in p.loop_indices]) for p in me.polygons]
+
+
+def uv_area(pts):
+    return abs(sum(pts[i][0] * pts[i - 1][1] - pts[i - 1][0] * pts[i][1] for i in range(len(pts)))) / 2
+
+
+def faces_without_uv(obj):
+    """Indices of faces whose UVs have collapsed to a line or point, as extrude leaves them."""
+    return [i for i, (_, pts) in enumerate(uv_faces(obj)) if uv_area(pts) < 1e-8]
+
+
+def unwrap_new(obj, w, h):
+    """Unwrap collapsed faces at the pixel size of the others and pack them into free texture space.
+    Must run in Edit Mode. Returns (faces unwrapped, whether they fit on the texture)."""
+    me = obj.data
+    bm = bmesh.from_edit_mesh(me)
+    uv = bm.loops.layers.uv.active
+    bm.faces.ensure_lookup_table()
+    new = {f.index for f in bm.faces if uv_area([l[uv].uv for l in f.loops]) < 1e-8}
+    if not new:
+        return 0, True
+    saved_select = [f.select for f in bm.faces]
+    saved_pin = [[l[uv].pin_uv for l in f.loops] for f in bm.faces]
+    saved_uv = {i: [l[uv].uv.copy() for l in bm.faces[i].loops] for i in new}
+    old = [f for f in bm.faces if f.index not in new]
+    old_uv = sum(uv_area([l[uv].uv for l in f.loops]) for f in old)
+    old_3d = sum(f.calc_area() for f in old)
+
+    for f in bm.faces:
+        f.select = f.index in new
+    bmesh.update_edit_mesh(me)
+    bpy.ops.uv.smart_project(island_margin=0.0)
+
+    bm = bmesh.from_edit_mesh(me)
+    uv = bm.loops.layers.uv.active
+    bm.faces.ensure_lookup_table()
+    faces = [bm.faces[i] for i in new]
+    new_uv = sum(uv_area([l[uv].uv for l in f.loops]) for f in faces)
+    new_3d = sum(f.calc_area() for f in faces)
+    if old_uv > 0 and old_3d > 0 and new_uv > 0 and new_3d > 0:
+        k = math.sqrt((old_uv / old_3d) / (new_uv / new_3d))  # same pixels per metre as the painted faces
+        for f in faces:
+            for l in f.loops:
+                l[uv].uv *= k
+    for f in bm.faces:
+        f.select = True
+        for l in f.loops:
+            l[uv].pin_uv = f.index not in new  # painted islands stay exactly where they are
+    bmesh.update_edit_mesh(me)
+    bpy.ops.uv.select_all(action="SELECT")
+    # margin 0: a 1 px gap does not fit the tight layouts pixel art textures use
+    bpy.ops.uv.pack_islands(udim_source="CLOSEST_UDIM", rotate=False, scale=False, margin_method="FRACTION",
+                            margin=0.0, pin=True, pin_method="LOCKED", shape_method="CONCAVE")
+
+    bm = bmesh.from_edit_mesh(me)
+    uv = bm.loops.layers.uv.active
+    bm.faces.ensure_lookup_table()
+    fits = True
+    for i in new:
+        for l in bm.faces[i].loops:
+            # shortcut: snaps each corner to the pixel grid; islands with non-integer pixel sizes may touch by 1 px
+            u, v = round(l[uv].uv.x * w) / w, round(l[uv].uv.y * h) / h
+            l[uv].uv = (u, v)
+            fits = fits and 0 <= u <= 1 and 0 <= v <= 1
+    for f in bm.faces:
+        if not fits and f.index in new:
+            for l, co in zip(f.loops, saved_uv[f.index]):
+                l[uv].uv = co
+        f.select = saved_select[f.index]
+        for l, pin in zip(f.loops, saved_pin[f.index]):
+            l[uv].pin_uv = pin
+    bmesh.update_edit_mesh(me)
+    return len(new), fits
+
+
+def double_texture(img):
+    """Grow the canvas to 2x, old pixels in the top-left quarter, and move the UVs of every mesh using it."""
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    big = np.zeros((2 * h, 2 * w, 4), np.float32)
+    big[h:, :w] = px.reshape(h, w, 4)  # Blender rows go bottom-up, so rows h..2h are the top half
+    img.scale(2 * w, 2 * h)
+    img.pixels.foreach_set(big.ravel())
+    img.update()
+    touched.add(img.name)
+    meshes = {o.data for o in bpy.data.objects if o.type == "MESH" and any(
+        s.material and s.material.node_tree and any(n.type == "TEX_IMAGE" and n.image == img
+                                                    for n in s.material.node_tree.nodes)
+        for s in o.material_slots)}
+    for me in meshes:
+        layer = me.uv_layers.active
+        if layer is None:
+            continue
+        co = np.empty(len(layer.uv) * 2, np.float32)
+        layer.uv.foreach_get("vector", co)
+        co = co.reshape(-1, 2)
+        co[:, 0] *= 0.5
+        co[:, 1] = 0.5 + co[:, 1] * 0.5
+        layer.uv.foreach_set("vector", co.ravel())
+        me.update()
 
 
 def send_uv(obj, img, force=False):
@@ -183,6 +287,81 @@ class ASENDER_OT_paint(bpy.types.Operator):
         w, h = img.size
         server.broadcast(message("OPEN", img.name, w, h, image_bytes(img)))
         send_uv(obj, img, force=True)
+        broken = faces_without_uv(obj)
+        if broken:
+            self.report({"WARNING"}, f"{len(broken)} faces have no UV space and cannot be painted. "
+                                     "Click Unwrap New Faces")
+        return {"FINISHED"}
+
+
+def mesh_with_uv(context):
+    obj = context.active_object
+    return obj is not None and obj.type == "MESH" and bool(obj.data.uv_layers)
+
+
+def resend_uv(obj, img):
+    if server and server.connected() and img and img.name in opened:
+        send_uv(obj, img, force=True)
+
+
+class ASENDER_OT_unwrap_new(bpy.types.Operator):
+    bl_idname = "asender.unwrap_new"
+    bl_label = "Unwrap New Faces"
+    bl_description = ("Give faces that have no UV space (for example after Extrude) their own spot on the texture, "
+                      "at the same pixel size as the rest. Faces you already painted do not move")
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return mesh_with_uv(context)
+
+    def execute(self, context):
+        obj = context.active_object
+        img = find_image(obj)
+        w, h = img.size if img else (int(context.scene.asender_size),) * 2
+        mode = obj.mode
+        bpy.ops.object.mode_set(mode="EDIT")
+        try:
+            count, fits = unwrap_new(obj, w, h)
+        finally:
+            bpy.ops.object.mode_set(mode=mode)
+        if count == 0:
+            self.report({"INFO"}, "Every face already has UV space")
+            return {"CANCELLED"}
+        if not fits:
+            self.report({"WARNING"}, "Not enough free space on the texture. Click Double Texture Size, then try again")
+            return {"CANCELLED"}
+        resend_uv(obj, img)
+        self.report({"INFO"}, f"Unwrapped {count} faces")
+        return {"FINISHED"}
+
+
+class ASENDER_OT_double(bpy.types.Operator):
+    bl_idname = "asender.double_texture"
+    bl_label = "Double Texture Size"
+    bl_description = ("Double the texture canvas to make room for new faces. Painted pixels stay in place and the "
+                      "UVs are moved to match. This cannot be undone with Ctrl+Z")
+    bl_options = {"REGISTER"}  # image pixels are outside Blender's undo, so an undo would desync UVs and pixels
+
+    @classmethod
+    def poll(cls, context):
+        return mesh_with_uv(context) and find_image(context.active_object) is not None
+
+    def execute(self, context):
+        obj = context.active_object
+        img = find_image(obj)
+        w, h = img.size
+        if max(w, h) * 2 > 8192:
+            self.report({"ERROR"}, "The texture is already as large as Asender allows (8192 px)")
+            return {"CANCELLED"}
+        mode = obj.mode
+        bpy.ops.object.mode_set(mode="OBJECT")  # write Edit Mode changes to the mesh before moving its UVs
+        double_texture(img)
+        bpy.ops.object.mode_set(mode=mode)
+        if server and server.connected() and img.name in opened:
+            server.broadcast(message("CANVAS", img.name, 2 * w, 2 * h, b""))
+        resend_uv(obj, img)
+        self.report({"INFO"}, f"Texture is now {2 * w} x {2 * h}")
         return {"FINISHED"}
 
 
@@ -205,6 +384,15 @@ class ASENDER_PT_panel(bpy.types.Panel):
         col.prop(context.scene, "asender_follow")
         if context.mode == "EDIT_MESH":
             col.label(text="Select faces to mark them in Aseprite", icon="INFO")
+        if not mesh_with_uv(context):
+            return
+        # shortcut: counts collapsed faces on every redraw; cache per depsgraph update if heavy meshes lag
+        broken = faces_without_uv(context.active_object)
+        if broken:
+            box = col.box()
+            box.label(text=f"{len(broken)} faces have no UV space", icon="ERROR")
+            box.operator(ASENDER_OT_unwrap_new.bl_idname, icon="UV")
+        col.operator(ASENDER_OT_double.bl_idname, icon="FULLSCREEN_ENTER")
 
 
 @bpy.app.handlers.persistent
@@ -220,7 +408,7 @@ def on_save(_):
     touched.clear()
 
 
-classes = (ASENDER_OT_paint, ASENDER_PT_panel)
+classes = (ASENDER_OT_paint, ASENDER_OT_unwrap_new, ASENDER_OT_double, ASENDER_PT_panel)
 
 
 def register():

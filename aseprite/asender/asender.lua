@@ -68,9 +68,19 @@ local function sync()
   end
 end
 
+-- Grow (or shrink) the canvas to Blender's texture size; content stays in the top-left corner.
+local function canvas(name, w, h)
+  local sprite = linked[name]
+  if not (sprite and alive(sprite)) then return end
+  if sprite.width ~= w or sprite.height ~= h then
+    app.transaction("Blender texture size", function() sprite:crop(0, 0, w, h) end)
+  end
+end
+
 local function open(name, w, h, pixels)
   local sprite = linked[name]
   if sprite and alive(sprite) then
+    canvas(name, w, h) -- the texture may have been resized in Blender meanwhile
     app.sprite = sprite -- already open: keep the user's layers, just show it
     return
   end
@@ -184,6 +194,8 @@ local function onreceive(kind, data)
     open(f[2], w, h, body)
   elseif f[1] == "UV" then
     guide(f[2], w, h, body)
+  elseif f[1] == "CANVAS" then
+    canvas(f[2], w, h)
   end
 end
 

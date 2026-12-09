@@ -39,6 +39,7 @@ Unwrapped UV maps are hard to read: on a simple cube it is already unclear which
 - **Live sync.** Strokes appear on the model while you paint. Blender does not need focus.
 - **Face focus.** Faces selected in Blender's Edit Mode are selected in Aseprite. Their pixels stay fully visible, the rest of the canvas is dimmed, and painting is clipped to the selection.
 - **UV guide layer.** With no face selected, a faint outline of every face shows the layout. The guide lives on its own `Blender UV` layer and is never sent back to Blender.
+- **New faces, no broken UVs.** Extruded faces get no UV space in Blender, so they cannot be painted. Asender counts them in the panel. *Unwrap New Faces* gives them their own spot on the texture at the same pixel size, snapped to the pixel grid, without moving the faces you already painted. If the texture is full, *Double Texture Size* grows the canvas in Blender and Aseprite and keeps every painted pixel in place.
 - **Safe saving.** When you save the `.blend` file, painted textures are packed into it, or written back to their image file if they came from disk.
 - **No dependencies.** Pure Python and Lua. The two programs talk over a WebSocket on `127.0.0.1` only.
 

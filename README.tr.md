@@ -39,6 +39,7 @@ Açılmış UV haritalarını okumak zordur: basit bir küpte bile hangi adanın
 - **Canlı senkron.** Fırça darbeleri sen boyarken modelde görünür. Blender penceresinin odakta olması gerekmez.
 - **Yüz odaklama.** Blender'da Edit Mode'da seçilen yüzler Aseprite'ta da seçilir. Bu yüzlerin pikselleri tamamen görünür kalır, tuvalin geri kalanı karartılır ve boyama seçimle sınırlanır.
 - **UV rehber katmanı.** Hiç yüz seçili değilken bütün yüzlerin soluk çizgileri yerleşimi gösterir. Rehber ayrı bir `Blender UV` katmanında durur ve Blender'a hiçbir zaman gönderilmez.
+- **Yeni yüzler, bozulmayan UV'ler.** Extrude ile eklenen yüzlere Blender UV haritasında yer açmaz, o yüzden bu yüzler boyanamaz. Asender bunları panelde sayar. *Unwrap New Faces* bu yüzlere texture'da aynı piksel boyutunda, piksel ızgarasına oturan kendi yerlerini verir; daha önce boyadığın yüzler yerinden oynamaz. Texture doluysa *Double Texture Size* tuvali Blender'da ve Aseprite'ta büyütür, boyanmış her piksel yerinde kalır.
 - **Güvenli kayıt.** `.blend` dosyasını kaydettiğinde boyanan texture'lar dosyanın içine gömülür. Texture diskten geldiyse kendi resim dosyasına yazılır.
 - **Bağımlılık yok.** Saf Python ve Lua. İki program sadece `127.0.0.1` üzerinden WebSocket ile konuşur.
 
