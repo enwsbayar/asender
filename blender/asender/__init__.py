@@ -13,7 +13,7 @@ import bmesh
 import bpy
 import numpy as np
 
-from . import ws
+from . import materials, ws
 
 PORT = 34620
 
@@ -36,13 +36,7 @@ def message(kind, name, w, h, body):
 
 
 def find_image(obj):
-    mat = obj.active_material
-    if not mat or not mat.node_tree:
-        return None
-    nodes = [n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE" and n.image]
-    if mat.node_tree.nodes.active in nodes:
-        return mat.node_tree.nodes.active.image
-    return nodes[0].image if nodes else None
+    return materials.color_image(obj.active_material)
 
 
 def image_bytes(img):
@@ -58,6 +52,7 @@ def set_pixels(img, w, h, raw):
     img.update()
     img.update_tag()
     touched.add(img.name)
+    materials.refresh(img)
     redraw(force=True)
 
 
@@ -196,6 +191,7 @@ def resize_canvas(img, w, h):
     img.pixels.foreach_set(out.ravel())
     img.update()
     touched.add(img.name)
+    materials.refresh(img)
     redraw(force=True)
 
 
@@ -250,6 +246,8 @@ def on_undo(*_):
         resize_canvas(img, *size)
         if server and server.connected() and img.name in opened:
             server.broadcast(message("CANVAS", img.name, size[0], size[1], b""))
+    else:
+        materials.refresh(img)  # material choices may have been undone; the baked maps follow
     resend_uv(obj, img)
 
 
@@ -342,6 +340,7 @@ class ASENDER_OT_paint(bpy.types.Operator):
                 area.spaces.active.shading.color_type = "TEXTURE"
         opened.add(img.name)
         remember_layout(obj, img)
+        materials.refresh(img)
         if server is None or not server.connected():
             self.report({"WARNING"}, "Aseprite is not connected. Open Aseprite, then press again")
             return {"FINISHED"}
@@ -465,6 +464,8 @@ class ASENDER_PT_panel(bpy.types.Panel):
             if obj.data.name in no_room and img:
                 box.label(text="No free space left on the texture")
                 box.operator(ASENDER_OT_double.bl_idname, icon="FULLSCREEN_ENTER")
+        if img:
+            materials.draw(col, context, img)
 
 
 @bpy.app.handlers.persistent
@@ -478,6 +479,9 @@ def on_save(_):
         else:
             img.pack()  # generated textures live inside the .blend
     touched.clear()
+    for img in bpy.data.images:
+        if materials.is_props(img) and img.is_dirty:
+            img.pack()  # baked material maps are always generated
 
 
 classes = (ASENDER_OT_paint, ASENDER_OT_unwrap_new, ASENDER_OT_double, ASENDER_PT_panel)
@@ -485,6 +489,7 @@ classes = (ASENDER_OT_paint, ASENDER_OT_unwrap_new, ASENDER_OT_double, ASENDER_P
 
 def register():
     global server, server_error
+    materials.register()
     for c in classes:
         bpy.utils.register_class(c)
     bpy.types.Scene.asender_size = bpy.props.EnumProperty(
@@ -526,3 +531,4 @@ def unregister():
     del bpy.types.Scene.asender_size
     for c in reversed(classes):
         bpy.utils.unregister_class(c)
+    materials.unregister()

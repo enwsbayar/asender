@@ -40,6 +40,7 @@ Unwrapped UV maps are hard to read: on a simple cube it is already unclear which
 - **Face focus.** Faces selected in Blender's Edit Mode are selected in Aseprite. Their pixels stay fully visible, the rest of the canvas is dimmed, and painting is clipped to the selection.
 - **UV guide layer.** With no face selected, a faint outline of every face shows the layout. The guide lives on its own `Blender UV` layer and is never sent back to Blender.
 - **New faces, no broken UVs.** Extruded faces get no UV space in Blender, so they cannot be painted. Asender counts them in the panel. *Unwrap New Faces* gives them their own spot on the texture at the same pixel size, snapped to the pixel grid, without moving the faces you already painted. If the texture is full, *Double Texture Size* grows the canvas in Blender and Aseprite and keeps every painted pixel in place.
+- **Materials by color.** Every color you paint is listed in the panel. Pick Matte, Plastic, Metal, Glow, Glass or Fabric for it, and every pixel of that color becomes that material. Asender builds the roughness, metallic, glow and opacity maps and wires them into the material for you. *Advanced* shows the values behind each choice.
 - **Safe saving.** When you save the `.blend` file, painted textures are packed into it, or written back to their image file if they came from disk.
 - **No dependencies.** Pure Python and Lua. The two programs talk over a WebSocket on `127.0.0.1` only.
 
@@ -65,7 +66,8 @@ Developed and tested on Windows with Blender 5.3 and Aseprite 1.3.18.
 2. Select a mesh with a UV map and click **Paint in Aseprite**.
 3. Paint in Aseprite. The model updates as you paint.
 4. To focus on part of the model, press <kbd>Tab</kbd> in Blender to enter Edit Mode, press <kbd>3</kbd> for face select and click faces. Hold <kbd>Shift</kbd> to select several.
-5. Save the `.blend` file as usual. Painted textures are saved with it.
+5. To give colors a material, pick one next to each color under **Materials** in the panel. Press <kbd>Z</kbd> and choose *Material Preview* to see the result.
+6. Save the `.blend` file as usual. Painted textures and materials are saved with it.
 
 ## How it works
 
@@ -75,6 +77,7 @@ The Blender add-on runs a small WebSocket server on `127.0.0.1:34620`, polled fr
 |---|---|---|
 | `OPEN` | Blender to Aseprite | Texture pixels, opens or focuses the linked sprite |
 | `UV` | Blender to Aseprite | Face outlines in pixel coordinates and which faces are selected |
+| `CANVAS` | Blender to Aseprite | New canvas size; content stays in the top-left corner |
 | `IMAGE` | Aseprite to Blender | The flattened sprite, without the guide layer |
 
 Aseprite checks the canvas ten times per second and sends it only when it changed. Connections from web pages are refused.
@@ -84,6 +87,7 @@ Aseprite checks the canvas ten times per second and sends it only when it change
 - Only the first frame of the Aseprite sprite is used.
 - One texture per object: the active image node of the active material.
 - Face focus updates are added to Aseprite's undo history.
+- A color has one material everywhere. To make part of it different, use a slightly different shade.
 - The link between a Blender image and an Aseprite sprite is lost when Aseprite restarts. Click *Paint in Aseprite* again to reopen it.
 
 ## Roadmap

@@ -182,10 +182,41 @@ assert bpy.ops.asender.paint() == {"FINISHED"}
 assert asender.find_image(cube) == img and tuple(img.size) == (64, 64)
 read_messages(client, 2)
 
-# Saving packs the painted texture into the .blend
+# Colour materials: every painted colour gets an entry; nothing is baked while all are Matte
+mat = cube.active_material
+assert {e.hex for e in mat.asender_colors} == {"ff0000", "ffffff"}, [e.hex for e in mat.asender_colors]
+assert f"{img.name}_props_a" not in bpy.data.images
+
+
+def at(im, x, y):  # rgb at x, y counted from the top-left
+    i = ((im.size[1] - 1 - y) * im.size[0] + x) * 4
+    return [round(c, 2) for c in im.pixels[i:i + 3]]
+
+
+red_mat = next(e for e in mat.asender_colors if e.hex == "ff0000")
+red_mat.preset = "METAL"
+props_a, props_b = bpy.data.images[f"{img.name}_props_a"], bpy.data.images[f"{img.name}_props_b"]
+assert asender.find_image(cube) == img  # Paint in Aseprite still opens the colour texture
+assert at(props_a, 0, 0) == [0.3, 1.0, 0.0], at(props_a, 0, 0)  # red: roughness .3, metallic 1
+assert at(props_a, 63, 63) == [1.0, 0.0, 0.0]  # white stays matte
+bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+assert all(bsdf.inputs[k].is_linked for k in ("Roughness", "Metallic", "Emission Strength", "Alpha"))
+# Moving a slider makes it Custom and rebakes
+red_mat.roughness = 0.5
+assert red_mat.preset == "CUSTOM" and at(props_a, 0, 0)[0] == 0.5
+# A colour painted in Aseprite shows up as Matte; Glow bakes emission
+green = bytes([0, 255, 0, 255]) * (64 * 64)
+client.sendall(ws.encode_frame(f"IMAGE\n{img.name}\n64\n64\n".encode() + green, mask=b"abcd"))
+wait(lambda: "00ff00" in {e.hex for e in mat.asender_colors})
+assert asender.materials.used[img.name] == {"00ff00"}
+next(e for e in mat.asender_colors if e.hex == "00ff00").preset = "GLOW"
+assert at(props_b, 10, 10) == [0.4, 1.0, 0.0], at(props_b, 10, 10)  # emission 4 / 10, opaque, no sheen
+assert at(props_a, 0, 0) == [1.0, 0.0, 0.0]  # red is gone from the texture, so no metal left
+
+# Saving packs the painted texture and the baked maps into the .blend
 path = os.path.join(tempfile.mkdtemp(), "t.blend")
 bpy.ops.wm.save_as_mainfile(filepath=path)
-assert img.packed_file is not None
+assert img.packed_file is not None and props_a.packed_file is not None
 
 client.close()
 asender.unregister()

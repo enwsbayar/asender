@@ -40,6 +40,7 @@ Açılmış UV haritalarını okumak zordur: basit bir küpte bile hangi adanın
 - **Yüz odaklama.** Blender'da Edit Mode'da seçilen yüzler Aseprite'ta da seçilir. Bu yüzlerin pikselleri tamamen görünür kalır, tuvalin geri kalanı karartılır ve boyama seçimle sınırlanır.
 - **UV rehber katmanı.** Hiç yüz seçili değilken bütün yüzlerin soluk çizgileri yerleşimi gösterir. Rehber ayrı bir `Blender UV` katmanında durur ve Blender'a hiçbir zaman gönderilmez.
 - **Yeni yüzler, bozulmayan UV'ler.** Extrude ile eklenen yüzlere Blender UV haritasında yer açmaz, o yüzden bu yüzler boyanamaz. Asender bunları panelde sayar. *Unwrap New Faces* bu yüzlere texture'da aynı piksel boyutunda, piksel ızgarasına oturan kendi yerlerini verir; daha önce boyadığın yüzler yerinden oynamaz. Texture doluysa *Double Texture Size* tuvali Blender'da ve Aseprite'ta büyütür, boyanmış her piksel yerinde kalır.
+- **Renge göre malzeme.** Boyadığın her renk panelde listelenir. Her renk için Matte, Plastic, Metal, Glow, Glass ya da Fabric seçersin ve o rengin her pikseli o malzeme olur. Roughness, metallic, ışık ve şeffaflık haritalarını Asender kendisi üretir ve malzemeye bağlar. *Advanced* her seçimin arkasındaki değerleri gösterir.
 - **Güvenli kayıt.** `.blend` dosyasını kaydettiğinde boyanan texture'lar dosyanın içine gömülür. Texture diskten geldiyse kendi resim dosyasına yazılır.
 - **Bağımlılık yok.** Saf Python ve Lua. İki program sadece `127.0.0.1` üzerinden WebSocket ile konuşur.
 
@@ -65,7 +66,8 @@ Windows'ta Blender 5.3 ve Aseprite 1.3.18 ile geliştirildi ve test edildi.
 2. UV haritası olan bir mesh seç ve **Paint in Aseprite** butonuna tıkla.
 3. Aseprite'ta boya. Model sen boyarken güncellenir.
 4. Modelin bir kısmına odaklanmak için Blender'da <kbd>Tab</kbd> ile Edit Mode'a geç, <kbd>3</kbd> ile yüz seçimine geç ve yüzlere tıkla. Birden fazla yüz için <kbd>Shift</kbd> tuşunu basılı tut.
-5. `.blend` dosyasını her zamanki gibi kaydet. Boyanan texture'lar onunla birlikte kaydedilir.
+5. Renklere malzeme vermek için paneldeki **Materials** bölümünde her rengin yanından birini seç. Sonucu görmek için <kbd>Z</kbd> tuşuna bas ve *Material Preview*'u seç.
+6. `.blend` dosyasını her zamanki gibi kaydet. Boyanan texture'lar ve malzemeler onunla birlikte kaydedilir.
 
 ## Nasıl çalışır
 
@@ -75,6 +77,7 @@ Blender eklentisi `127.0.0.1:34620` üzerinde küçük bir WebSocket sunucusu ç
 |---|---|---|
 | `OPEN` | Blender'dan Aseprite'a | Texture pikselleri; bağlı sprite'ı açar ya da öne getirir |
 | `UV` | Blender'dan Aseprite'a | Piksel koordinatlarında yüz çizgileri ve hangi yüzlerin seçili olduğu |
+| `CANVAS` | Blender'dan Aseprite'a | Yeni tuval boyutu; içerik sol üst köşede kalır |
 | `IMAGE` | Aseprite'tan Blender'a | Rehber katmanı hariç birleştirilmiş sprite |
 
 Aseprite tuvali saniyede on kez kontrol eder ve sadece değiştiyse gönderir. Web sayfalarından gelen bağlantılar reddedilir.
@@ -84,6 +87,7 @@ Aseprite tuvali saniyede on kez kontrol eder ve sadece değiştiyse gönderir. W
 - Aseprite sprite'ının sadece ilk karesi kullanılır.
 - Obje başına bir texture: aktif malzemedeki aktif resim node'u.
 - Yüz odaklama güncellemeleri Aseprite'ın geri alma geçmişine eklenir.
+- Bir renk her yerde aynı malzemedir. Bir kısmını farklı yapmak için çok az farklı bir ton kullan.
 - Aseprite yeniden başlayınca Blender resmi ile Aseprite sprite'ı arasındaki bağ kopar. Yeniden açmak için *Paint in Aseprite* butonuna tekrar tıkla.
 
 ## Yol haritası
