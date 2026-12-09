@@ -66,7 +66,7 @@ Windows'ta Blender 5.3 ve Aseprite 1.3.18 ile geliştirildi ve test edildi.
 2. UV haritası olan bir mesh seç ve **Paint in Aseprite** butonuna tıkla.
 3. Aseprite'ta boya. Model sen boyarken güncellenir.
 4. Modelin bir kısmına odaklanmak için Blender'da <kbd>Tab</kbd> ile Edit Mode'a geç, <kbd>3</kbd> ile yüz seçimine geç ve yüzlere tıkla. Birden fazla yüz için <kbd>Shift</kbd> tuşunu basılı tut.
-5. Renklere malzeme vermek için paneldeki **Materials** bölümünde her rengin yanından birini seç. Sonucu görmek için <kbd>Z</kbd> tuşuna bas ve *Material Preview*'u seç.
+5. Renklere malzeme vermek için paneldeki **Materials** bölümünde her rengin yanından birini seç. 3D görünüm sonucu hemen göstermek için *Material Preview*'a geçer.
 6. `.blend` dosyasını her zamanki gibi kaydet. Boyanan texture'lar ve malzemeler onunla birlikte kaydedilir.
 
 ## Nasıl çalışır

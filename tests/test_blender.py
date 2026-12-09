@@ -204,6 +204,12 @@ assert all(bsdf.inputs[k].is_linked for k in ("Roughness", "Metallic", "Emission
 # Moving a slider makes it Custom and rebakes
 red_mat.roughness = 0.5
 assert red_mat.preset == "CUSTOM" and at(props_a, 0, 0)[0] == 0.5
+# Glass keeps its color (half opacity, no transmission); going Custom drops hidden values the preset left
+red_mat.preset = "GLASS"
+assert at(props_a, 0, 0) == [0.05, 0.0, 0.0] and at(props_b, 0, 0)[1] == 0.5
+red_mat.preset = "FABRIC"
+red_mat.roughness = 0.8
+assert red_mat.preset == "CUSTOM" and red_mat.sheen == 0 and at(props_b, 0, 0)[2] == 0.0
 # A colour painted in Aseprite shows up as Matte; Glow bakes emission
 green = bytes([0, 255, 0, 255]) * (64 * 64)
 client.sendall(ws.encode_frame(f"IMAGE\n{img.name}\n64\n64\n".encode() + green, mask=b"abcd"))

@@ -66,7 +66,7 @@ Developed and tested on Windows with Blender 5.3 and Aseprite 1.3.18.
 2. Select a mesh with a UV map and click **Paint in Aseprite**.
 3. Paint in Aseprite. The model updates as you paint.
 4. To focus on part of the model, press <kbd>Tab</kbd> in Blender to enter Edit Mode, press <kbd>3</kbd> for face select and click faces. Hold <kbd>Shift</kbd> to select several.
-5. To give colors a material, pick one next to each color under **Materials** in the panel. Press <kbd>Z</kbd> and choose *Material Preview* to see the result.
+5. To give colors a material, pick one next to each color under **Materials** in the panel. The 3D view switches to *Material Preview* so you see the result right away.
 6. Save the `.blend` file as usual. Painted textures and materials are saved with it.
 
 ## How it works

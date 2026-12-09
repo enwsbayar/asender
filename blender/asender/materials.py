@@ -17,7 +17,8 @@ PRESETS = {
     "PLASTIC": dict(roughness=0.35, metallic=0.0, emission=0.0, alpha=1.0, transmission=0.0, sheen=0.0),
     "METAL": dict(roughness=0.3, metallic=1.0, emission=0.0, alpha=1.0, transmission=0.0, sheen=0.0),
     "GLOW": dict(roughness=1.0, metallic=0.0, emission=4.0, alpha=1.0, transmission=0.0, sheen=0.0),
-    "GLASS": dict(roughness=0.05, metallic=0.0, emission=0.0, alpha=0.35, transmission=1.0, sheen=0.0),
+    # see-through but keeps its color; real transmission looked almost invisible in Eevee
+    "GLASS": dict(roughness=0.05, metallic=0.0, emission=0.0, alpha=0.5, transmission=0.0, sheen=0.0),
     "FABRIC": dict(roughness=1.0, metallic=0.0, emission=0.0, alpha=1.0, transmission=0.0, sheen=1.0),
 }
 PRESET_ITEMS = [
@@ -60,7 +61,7 @@ def _keys(img):
     return (px[:, 0] << 16) | (px[:, 1] << 8) | px[:, 2], px[:, 3] > 0
 
 
-def _apply_preset(self, _context):
+def _apply_preset(self, context):
     global _applying
     if self.preset == "CUSTOM":
         return
@@ -71,14 +72,25 @@ def _apply_preset(self, _context):
     finally:
         _applying = False
     bake(self.id_data)
+    if self.preset != "MATTE":
+        _show_materials(context)
 
 
-def _changed(self, _context):
+def _changed(self, context):
     if _applying:
         return
     if self.preset != "CUSTOM" and any(abs(getattr(self, k) - v) > 1e-4 for k, v in PRESETS[self.preset].items()):
         self["preset"] = len(PRESET_ITEMS) - 1  # CUSTOM, without running _apply_preset
+        self["transmission"] = self["sheen"] = 0.0  # no sliders for these, so drop what the old preset left behind
     bake(self.id_data)
+    _show_materials(context)
+
+
+def _show_materials(context):
+    """Solid view hides materials; switch 3D views to Material Preview so the choice is visible right away."""
+    for area in context.screen.areas if context and context.screen else ():
+        if area.type == "VIEW_3D" and area.spaces.active.shading.type == "SOLID":
+            area.spaces.active.shading.type = "MATERIAL"
 
 
 def _swatch(self):
