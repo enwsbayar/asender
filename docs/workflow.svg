@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="180" viewBox="0 0 1280 180">
+  <rect width="1280" height="180" rx="16" fill="#15161c"/>
+  <rect x="20" y="20" width="380" height="140" rx="12" fill="#1e2029" stroke="#2c2f3b"/>
+  <rect x="44" y="48" width="40" height="40" rx="8" fill="#f08a3c"/>
+  <text x="64" y="76" text-anchor="middle" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="22" font-weight="700" fill="#15161c">1</text>
+  <text x="104" y="76" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="600" fill="#f2f2f5">Select faces in Blender</text>
+  <text x="104" y="112" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" fill="#a9abb8">Edit Mode, face select</text><path d="M404 90 h28 m-10 -9 l10 9 l-10 9" fill="none" stroke="#a9abb8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="440" y="20" width="380" height="140" rx="12" fill="#1e2029" stroke="#2c2f3b"/>
+  <rect x="464" y="48" width="40" height="40" rx="8" fill="#f08a3c"/>
+  <text x="484" y="76" text-anchor="middle" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="22" font-weight="700" fill="#15161c">2</text>
+  <text x="524" y="76" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="600" fill="#f2f2f5">Paint them in Aseprite</text>
+  <text x="524" y="112" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" fill="#a9abb8">Only the chosen faces are editable</text><path d="M824 90 h28 m-10 -9 l10 9 l-10 9" fill="none" stroke="#a9abb8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="860" y="20" width="380" height="140" rx="12" fill="#1e2029" stroke="#2c2f3b"/>
+  <rect x="884" y="48" width="40" height="40" rx="8" fill="#f08a3c"/>
+  <text x="904" y="76" text-anchor="middle" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="22" font-weight="700" fill="#15161c">3</text>
+  <text x="944" y="76" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="600" fill="#f2f2f5">The model updates live</text>
+  <text x="944" y="112" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="18" fill="#a9abb8">No exporting, no reloading</text>
+</svg>
