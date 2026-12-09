@@ -1,0 +1,15 @@
+schema_version = "1.0.0"
+
+id = "asender"
+version = "0.1.0"
+name = "Asender"
+tagline = "Paint pixel art textures live in Aseprite, face by face"
+maintainer = "Enes Bayar"
+type = "add-on"
+tags = ["Paint", "Material", "UV"]
+
+blender_version_min = "4.2.0"
+license = ["SPDX:MIT"]
+
+[permissions]
+network = "Local connection to Aseprite on 127.0.0.1"
