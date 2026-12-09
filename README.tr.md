@@ -83,7 +83,6 @@ Aseprite tuvali saniyede on kez kontrol eder ve sadece değiştiyse gönderir. W
 
 - Aseprite sprite'ının sadece ilk karesi kullanılır.
 - Obje başına bir texture: aktif malzemedeki aktif resim node'u.
-- Aseprite'taki yüz seçimi her yüzün sınır kutusunu kullanır. Dikdörtgen UV yüzlerinde birebir doğrudur.
 - Yüz odaklama güncellemeleri Aseprite'ın geri alma geçmişine eklenir.
 - Aseprite yeniden başlayınca Blender resmi ile Aseprite sprite'ı arasındaki bağ kopar. Yeniden açmak için *Paint in Aseprite* butonuna tekrar tıkla.
 

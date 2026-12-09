@@ -23,7 +23,7 @@ assert srv, asender.server_error
 
 def wait(cond):
     for _ in range(300):
-        srv.poll()
+        asender.tick()  # poll + apply received images
         if cond():
             return
         time.sleep(0.01)
@@ -35,7 +35,7 @@ def read_messages(sock, count):
     buf, out = bytearray(), []
     sock.settimeout(0.01)
     for _ in range(300):
-        srv.poll()
+        asender.tick()  # poll + apply received images
         try:
             buf += sock.recv(1 << 16)
         except socket.timeout:
@@ -131,7 +131,7 @@ assert bpy.ops.asender.double_texture() == {"FINISHED"}
 assert tuple(img.size) == (64, 64)
 px = list(img.pixels)
 top_left, bottom_right = (63 * 64 + 0) * 4, (0 * 64 + 63) * 4
-assert px[top_left] > 0.99 and px[top_left + 3] > 0.99 and px[bottom_right + 3] == 0
+assert px[top_left] > 0.99 and px[top_left + 3] > 0.99 and px[bottom_right:bottom_right + 4] == [1.0] * 4  # new area white
 for a, b in zip((tuple(v.vector) for v in layer.uv), uv_before):
     assert abs(a[0] - b[0] / 2) < 1e-6 and abs(a[1] - (0.5 + b[1] / 2)) < 1e-6
 canvas, uv = read_messages(client, 2)

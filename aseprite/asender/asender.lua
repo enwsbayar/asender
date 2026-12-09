@@ -68,13 +68,24 @@ local function sync()
   end
 end
 
--- Grow (or shrink) the canvas to Blender's texture size; content stays in the top-left corner.
+-- Grow (or shrink) the canvas to Blender's texture size; content stays in the top-left corner and the
+-- new area of the bottom layer starts white, the same as Blender fills it.
 local function canvas(name, w, h)
   local sprite = linked[name]
   if not (sprite and alive(sprite)) then return end
-  if sprite.width ~= w or sprite.height ~= h then
-    app.transaction("Blender texture size", function() sprite:crop(0, 0, w, h) end)
-  end
+  local ow, oh = sprite.width, sprite.height
+  if ow == w and oh == h then return end
+  app.transaction("Blender texture size", function()
+    sprite:crop(0, 0, w, h)
+    local layer = sprite.layers[1]
+    if w <= ow and h <= oh or layer.name == GUIDE or not layer.isImage then return end
+    local img = Image(w, h, sprite.colorMode)
+    img:clear(Color(255, 255, 255))
+    img:drawImage(Image(math.min(ow, w), math.min(oh, h), sprite.colorMode), Point(0, 0), 255, BlendMode.SRC)
+    local cel = layer:cel(1)
+    if cel then img:drawImage(cel.image, cel.position, 255, BlendMode.SRC) end -- old area kept exactly
+    sprite:newCel(layer, 1, img, Point(0, 0))
+  end)
 end
 
 local function open(name, w, h, pixels)
@@ -108,7 +119,32 @@ local function line(img, x0, y0, x1, y1, color)
   end
 end
 
--- Draw every UV face outline on the guide layer; select the faces chosen in Blender.
+-- UV corners sit on pixel borders; pull right/bottom corners one pixel in so the outline stays inside the face
+local function px(v, hi, max)
+  local p = v >= hi - 0.01 and math.ceil(v - 0.01) - 1 or math.floor(v + 0.01)
+  return math.max(0, math.min(max - 1, p))
+end
+
+local function outline(img, face, W, H, color)
+  local pts = face.pts
+  for i = 1, #pts do
+    local a, b = pts[i], pts[i % #pts + 1]
+    line(img, px(a[1], face.x1, W), px(a[2], face.y1, H), px(b[1], face.x1, W), px(b[2], face.y1, H), color)
+  end
+end
+
+-- even-odd rule: is point (x, y) inside the polygon?
+local function inside(pts, x, y)
+  local c, j = false, #pts
+  for i = 1, #pts do
+    local a, b = pts[i], pts[j]
+    if (a[2] > y) ~= (b[2] > y) and x < (b[1] - a[1]) * (y - a[2]) / (b[2] - a[2]) + a[1] then c = not c end
+    j = i
+  end
+  return c
+end
+
+-- Draw every UV face outline on the guide layer; select the faces chosen in Blender, in their own shape.
 local function guide(name, w, h, body)
   local sprite = linked[name]
   if not (sprite and alive(sprite)) then return end
@@ -128,38 +164,46 @@ local function guide(name, w, h, body)
       x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x), math.max(y1, y)
     end
     if #pts > 1 then
-      faces[#faces + 1] = { pts = pts, x1 = x1, y1 = y1 }
-      if nums[1] == 1 then
-        -- shortcut: selects the face's bounding box; exact for rectangles, loose for slanted faces
-        local l, t = math.floor(x0 + 0.01), math.floor(y0 + 0.01)
-        local r, b = math.ceil(x1 - 0.01), math.ceil(y1 - 0.01)
-        if r > l and b > t then sel:add(Rectangle(l, t, r - l, b - t)) end
-      end
+      faces[#faces + 1] = { pts = pts, x0 = x0, y0 = y0, x1 = x1, y1 = y1, selected = nums[1] == 1 }
     end
   end
 
-  if sel.isEmpty then
-    -- no face chosen: faint outlines of every face, just to show the layout
-    local faint = app.pixelColor.rgba(0, 0, 0, 45)
-    -- UV corners sit on pixel borders; pull right/bottom corners one pixel in so the outline stays inside the face
-    local function px(v, hi, max)
-      local p = v >= hi - 0.01 and math.ceil(v - 0.01) - 1 or math.floor(v + 0.01)
-      return math.max(0, math.min(max - 1, p))
-    end
-    for _, face in ipairs(faces) do
-      local pts = face.pts
-      for i = 1, #pts do
-        local a, b = pts[i], pts[i % #pts + 1]
-        line(img, px(a[1], face.x1, W), px(a[2], face.y1, H), px(b[1], face.x1, W), px(b[2], face.y1, H), faint)
+  -- pixels of the chosen faces: pixel centres inside the face, plus its edge pixels so thin faces still get some
+  local mask, on = Image(W, H), app.pixelColor.rgba(255, 255, 255, 255)
+  local l, t, r, b = W, H, -1, -1
+  for _, face in ipairs(faces) do
+    if face.selected then
+      outline(mask, face, W, H, on)
+      local fl, ft = math.max(0, math.floor(face.x0)), math.max(0, math.floor(face.y0))
+      local fr, fb = math.min(W - 1, math.ceil(face.x1) - 1), math.min(H - 1, math.ceil(face.y1) - 1)
+      for y = ft, fb do
+        for x = fl, fr do
+          if inside(face.pts, x + 0.5, y + 0.5) then mask:drawPixel(x, y, on) end
+        end
       end
+      l, t, r, b = math.min(l, fl), math.min(t, ft), math.max(r, fr), math.max(b, fb)
     end
+  end
+
+  if r < 0 then
+    -- no face chosen: faint outlines of every face, just to show the layout
+    for _, face in ipairs(faces) do outline(img, face, W, H, app.pixelColor.rgba(0, 0, 0, 45)) end
   else
-    -- faces chosen: darken everything else, leave the chosen faces untouched so their pixels stay visible
+    -- faces chosen: darken everything else with the layout still drawn on it, and leave the chosen faces
+    -- untouched so their pixels stay visible
     img:clear(app.pixelColor.rgba(0, 0, 0, 120))
-    local r = sel.bounds
-    for y = r.y, r.y + r.height - 1 do
-      for x = r.x, r.x + r.width - 1 do
-        if sel:contains(x, y) then img:drawPixel(x, y, 0) end
+    for _, face in ipairs(faces) do outline(img, face, W, H, app.pixelColor.rgba(0, 0, 0, 200)) end
+    for y = t, b do
+      local run
+      for x = l, r + 1 do
+        local hit = x <= r and mask:getPixel(x, y) ~= 0
+        if hit then
+          img:drawPixel(x, y, 0)
+          run = run or x
+        elseif run then
+          sel:add(Rectangle(run, y, x - run, 1))
+          run = nil
+        end
       end
     end
   end

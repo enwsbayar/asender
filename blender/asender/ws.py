@@ -96,6 +96,12 @@ class Server:
                 self.clients[conn] = _Client()
             elif s in self.clients:
                 self._read(s)
+                # drain what is already waiting: one 64 KiB read per tick capped sync at 640 KB/s, so a
+                # 512 px texture took seconds to arrive. Bounded to 64 MiB per poll to keep Blender responsive.
+                for _ in range(1024):
+                    if s not in self.clients or not select.select([s], [], [], 0)[0]:
+                        break
+                    self._read(s)
 
     def broadcast(self, payload):
         frame = encode_frame(payload)

@@ -83,7 +83,6 @@ Aseprite checks the canvas ten times per second and sends it only when it change
 
 - Only the first frame of the Aseprite sprite is used.
 - One texture per object: the active image node of the active material.
-- Face selection in Aseprite uses each face's bounding box, which is exact for rectangular UV faces.
 - Face focus updates are added to Aseprite's undo history.
 - The link between a Blender image and an Aseprite sprite is lost when Aseprite restarts. Click *Paint in Aseprite* again to reopen it.
 

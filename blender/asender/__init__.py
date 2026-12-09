@@ -28,6 +28,7 @@ ticks = 0
 # was made for, so after an undo the canvas can follow the UVs. Lives as long as the undo history: this session.
 layouts = {}     # (mesh name, hash of its UVs) -> (width, height)
 no_room = set()  # mesh names whose last Unwrap New Faces ran out of texture space
+pending = {}     # image name -> newest IMAGE (w, h, body) received this tick
 
 
 def message(kind, name, w, h, body):
@@ -77,13 +78,21 @@ def on_message(data):
         w, h, name = int(w), int(h), name.decode()
     except ValueError:
         return
-    img = bpy.data.images.get(name)
-    if kind == b"IMAGE" and img and 0 < w * h and len(body) == w * h * 4:
+    if kind == b"IMAGE" and 0 < w * h and len(body) == w * h * 4:
+        pending[name] = (w, h, body)  # several frames in one poll: only the newest is worth applying
+
+
+def apply_pending():
+    for name, (w, h, body) in pending.items():
+        img = bpy.data.images.get(name)
+        if img is None:
+            continue
         if (w, h) != tuple(img.size):
             # Blender owns the canvas size (the UVs depend on it); put Aseprite back instead of scaling pixels
             server.broadcast(message("CANVAS", name, img.size[0], img.size[1], b""))
-            return
+            continue
         set_pixels(img, w, h, body)
+    pending.clear()
 
 
 def uv_faces(obj):
@@ -176,11 +185,11 @@ def unwrap_new(obj, w, h):
 
 
 def resize_canvas(img, w, h):
-    """Change the canvas size without scaling: pixels stay anchored top-left, new area is transparent."""
+    """Change the canvas size without scaling: pixels stay anchored top-left, new area is white."""
     ow, oh = img.size
     px = np.empty(ow * oh * 4, np.float32)
     img.pixels.foreach_get(px)
-    out = np.zeros((h, w, 4), np.float32)
+    out = np.ones((h, w, 4), np.float32)  # white, like a new Asender texture
     cw, ch = min(w, ow), min(h, oh)
     out[h - ch:, :cw] = px.reshape(oh, ow, 4)[oh - ch:, :cw]  # Blender rows go bottom-up: the last rows are the top
     img.scale(w, h)
@@ -263,6 +272,7 @@ def tick():
     if server is None:
         return None
     server.poll()
+    apply_pending()
     connected = server.connected()
     if connected != was_connected:
         was_connected = connected

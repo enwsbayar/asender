@@ -69,6 +69,18 @@ c.sendall(bytes(head) + bytes(rest))
 pump(srv, lambda: got)
 assert got == [big], "fragmented message"
 
+# A 1 MiB texture (512 x 512) arrives within a few polls, not one 64 KiB read per poll
+got.clear()
+huge = os.urandom(1 << 20)
+c.sendall(ws.encode_frame(huge, mask=b"wxyz"))
+for polls in range(1, 50):
+    srv.poll()
+    if got:
+        break
+    time.sleep(0.01)
+assert got == [huge] and polls < 10, f"1 MiB took {polls} polls"
+got.clear()
+
 srv.broadcast(b"pong-data")
 c.settimeout(2)
 data = c.recv(1024)
