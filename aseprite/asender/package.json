@@ -2,7 +2,7 @@
   "name": "asender",
   "displayName": "Asender",
   "description": "Paint Blender textures live, face by face",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": { "name": "Enes Bayar" },
   "license": "MIT",
   "categories": ["Scripts"],
