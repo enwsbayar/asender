@@ -6,6 +6,7 @@
   <img src="https://img.shields.io/badge/Blender-4.2%2B-f08a3c" alt="Blender 4.2+">
   <img src="https://img.shields.io/badge/Aseprite-1.3%2B-7d6ef0" alt="Aseprite 1.3+">
   <img src="https://img.shields.io/badge/license-MIT-3c9a6e" alt="MIT lisansı">
+  <a href="https://youtu.be/ls4khaZbB_4"><img src="https://img.shields.io/badge/YouTube-Tan%C4%B1t%C4%B1m%20Videosu-e62117?logo=youtube&logoColor=white" alt="YouTube'da Tanıtım Videosunu İzle"></a>
 </p>
 
 <p align="center">
@@ -18,6 +19,17 @@ Açılmış UV haritalarını okumak zordur: basit bir küpte bile hangi adanın
 
 <p align="center">
   <img src="docs/workflow.svg" alt="Blender'da yüz seç, Aseprite'ta boya, model canlı güncellenir" width="100%">
+</p>
+
+## Tanıtım videosu
+
+<p align="center">
+  <a href="https://youtu.be/ls4khaZbB_4">
+    <img src="https://img.youtube.com/vi/ls4khaZbB_4/maxresdefault.jpg" alt="Asender tanıtım videosunu YouTube'da izle" width="85%">
+  </a>
+</p>
+<p align="center">
+  <a href="https://youtu.be/ls4khaZbB_4">YouTube'da tanıtım videosunu izle</a>
 </p>
 
 ## Ekran görüntüleri

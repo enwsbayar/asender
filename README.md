@@ -6,6 +6,7 @@
   <img src="https://img.shields.io/badge/Blender-4.2%2B-f08a3c" alt="Blender 4.2+">
   <img src="https://img.shields.io/badge/Aseprite-1.3%2B-7d6ef0" alt="Aseprite 1.3+">
   <img src="https://img.shields.io/badge/license-MIT-3c9a6e" alt="MIT license">
+  <a href="https://youtu.be/ls4khaZbB_4"><img src="https://img.shields.io/badge/YouTube-Watch%20Demo-e62117?logo=youtube&logoColor=white" alt="Watch Demo on YouTube"></a>
 </p>
 
 <p align="center">
@@ -18,6 +19,17 @@ Unwrapped UV maps are hard to read: on a simple cube it is already unclear which
 
 <p align="center">
   <img src="docs/workflow.svg" alt="Select faces in Blender, paint them in Aseprite, the model updates live" width="100%">
+</p>
+
+## Demo
+
+<p align="center">
+  <a href="https://youtu.be/ls4khaZbB_4">
+    <img src="https://img.youtube.com/vi/ls4khaZbB_4/maxresdefault.jpg" alt="Watch the Asender demo on YouTube" width="85%">
+  </a>
+</p>
+<p align="center">
+  <a href="https://youtu.be/ls4khaZbB_4">Watch the full walkthrough on YouTube</a>
 </p>
 
 ## Screenshots
