@@ -23,15 +23,6 @@ Unwrapped UV maps are hard to read: on a simple cube it is already unclear which
 
 ## Demo
 
-<p align="center">
-  <a href="https://youtu.be/ls4khaZbB_4">
-    <img src="https://img.youtube.com/vi/ls4khaZbB_4/maxresdefault.jpg" alt="Watch the Asender demo on YouTube" width="85%">
-  </a>
-</p>
-<p align="center">
-  <a href="https://youtu.be/ls4khaZbB_4">Watch the full walkthrough on YouTube</a>
-</p>
-
 ## Screenshots
 
 <table>
